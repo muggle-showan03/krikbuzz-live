@@ -30,4 +30,13 @@
   - **Always-live rollover:** Resetting `runs`, `wickets`, and `legalBalls` at 10 wickets or 120 legal balls while keeping `seq` monotonically increasing keeps the demo match continuously live without breaking replay cursors.
   - **Pure scoring module (`scoring.js`):** Separating `formatOvers`, `calculateCRR`, and `generateRandomDelivery` from database code keeps the domain math simple to reason about and unit-test.
 
+## Realtime Transport: Native `ws` with Buffered Reconnection Replay
+- **Choice:** Native WebSockets (`ws`) attached to the same Node `http.createServer(app)` instance on `/ws`, with a 4-stage buffered replay state machine (`buffering` → `DB replay` → `buffer flush` → `live`).
+- **Why:**
+  - **Over HTTP polling:** True bidirectional push delivers each ball immediately after transaction commit without wasted empty requests every second.
+  - **Over Socket.IO:** Lighter protocol/overhead, zero proprietary framing, easy browser native `new WebSocket(...)` consumption, and satisfies the competition requirement for native WebSockets.
+  - **Lossless reconnection:** Starting every connection in `'buffering'` mode before querying PostgreSQL solves the mid-query race condition—no ball committed during replay is lost, and comparing `seq <= client.lastSentSeq` guarantees zero duplicates and strict ascending order.
+  - **Shared HTTP port:** Wrapping Express with `http.createServer(app)` lets both REST (`/api/*`) and WebSocket (`/ws`) share port `5000` cleanly for local development and deployment.
+
+
 

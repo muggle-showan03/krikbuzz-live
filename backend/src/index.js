@@ -1,10 +1,12 @@
+import http from 'http';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { prisma } from './db.js';
 import authRoutes from './routes/auth.js';
 import matchRoutes from './routes/matches.js';
-import { startSimulator } from './simulator/matchSimulator.js';
+import { startSimulator, setBallBroadcastHandler } from './simulator/matchSimulator.js';
+import { setupWebSocket, broadcastToMatch } from './websocket/hub.js';
 
 dotenv.config();
 
@@ -34,7 +36,17 @@ app.get('/api/health', async (req, res) => {
     }
 });
 
-app.listen(PORT, () => {
+// Create a shared HTTP server for Express + WebSocket
+const server = http.createServer(app);
+setupWebSocket(server);
+
+// Connect simulator commits to WebSocket broadcasts
+setBallBroadcastHandler((ballPayload) => {
+    broadcastToMatch(ballPayload.matchId, ballPayload);
+});
+
+server.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`WebSocket ready at ws://localhost:${PORT}/ws?matchId=demo`);
     startSimulator('demo', 3000);
 });
