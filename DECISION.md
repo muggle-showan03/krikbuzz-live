@@ -38,5 +38,14 @@
   - **Lossless reconnection:** Starting every connection in `'buffering'` mode before querying PostgreSQL solves the mid-query race condition—no ball committed during replay is lost, and comparing `seq <= client.lastSentSeq` guarantees zero duplicates and strict ascending order.
   - **Shared HTTP port:** Wrapping Express with `http.createServer(app)` lets both REST (`/api/*`) and WebSocket (`/ws`) share port `5000` cleanly for local development and deployment.
 
+## Prediction Duplicate Prevention & Locking: PostgreSQL `@@unique` (`P2002`)
+- **Choice:** Enforce one prediction per user per over using a PostgreSQL composite unique constraint (`@@unique([userId, matchId, innings, over])`) and catch Prisma error `P2002` to return `409 Conflict`, paired with server-side over-locking checks against `Match.legalBalls`.
+- **Why:**
+  - **Race-condition proof:** An in-memory check or `findUnique` before `create` fails when a user double-clicks or sends two simultaneous requests—both pass the read before either inserts. The database constraint makes duplicates physically impossible even across multiple server instances.
+  - **Restart safe:** In-memory locks/sets vanish on server restart; PostgreSQL persists both submitted predictions and scored points durably.
+  - **Backend-enforced locking:** Checking `match.legalBalls > (over - 1) * 6` on the server prevents clients from spoofing late submissions for already-started overs.
+  - **Current-innings scoping:** `getRunsInOver` reads the contiguous tail of deliveries for the target innings so repeated `demo` match rollovers (`1 -> 2 -> 1`) never mix runs from an earlier innings cycle.
+
+
 
 

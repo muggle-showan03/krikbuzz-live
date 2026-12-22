@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import { prisma } from './db.js';
 import authRoutes from './routes/auth.js';
 import matchRoutes from './routes/matches.js';
+import predictionRoutes from './routes/predictions.js';
 import { startSimulator, setBallBroadcastHandler } from './simulator/matchSimulator.js';
 import { setupWebSocket, broadcastToMatch } from './websocket/hub.js';
 
@@ -18,6 +19,7 @@ app.use(express.json());
 
 app.use('/api/auth', authRoutes);
 app.use('/api/matches', matchRoutes);
+app.use('/api/matches', predictionRoutes);
 
 app.get('/', (req, res) => {
     res.send('API is running');

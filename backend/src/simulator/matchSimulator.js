@@ -1,5 +1,6 @@
 import { prisma } from '../db.js';
 import { generateRandomDelivery, formatOvers, calculateCRR } from './scoring.js';
+import { scoreCompletedOver, getLeaderboard } from '../services/predictions.js';
 
 let simulatorInterval = null;
 let isTickRunning = false;
@@ -92,6 +93,27 @@ export async function simulateNextBall(matchId = 'demo') {
   // Notify WebSocket hub after the transaction is committed
   if (onBallCreatedCallback) {
     onBallCreatedCallback(payload);
+  }
+
+  // Score predictions automatically when the 6th legal ball of an over completes
+  if (result.ball.legal && result.match.legalBalls > 0 && result.match.legalBalls % 6 === 0) {
+    const completedOver = result.match.legalBalls / 6;
+    try {
+      const summary = await scoreCompletedOver(matchId, result.ball.innings, completedOver);
+
+      if (summary && onBallCreatedCallback) {
+        const leaderboard = await getLeaderboard(matchId);
+        onBallCreatedCallback({
+          type: 'leaderboard',
+          matchId,
+          completedOver,
+          actualRuns: summary.actualRuns,
+          leaderboard,
+        });
+      }
+    } catch (err) {
+      console.error(`Error scoring over ${completedOver}:`, err.message);
+    }
   }
 
   return payload;

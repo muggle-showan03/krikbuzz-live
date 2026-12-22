@@ -37,4 +37,13 @@
 3. **Buffer Flush:** The hub drains `client.buffer` in order, skipping any ball where `seq <= client.lastSentSeq` (eliminating overlaps/duplicates if a ball both returned from the DB query and fired live mid-query), and advances `client.lastSentSeq`.
 4. **Live Mode:** `client.buffer` is cleared and `client.state` switches to `'live'`, so future committed simulator broadcasts flow directly to the socket in strict ascending `seq` order.
 
+## Prediction Flow (Over-by-Over)
+1. **Open:** Before over `N` bowls its first legal ball (`match.legalBalls <= (N - 1) * 6` in the current innings), authenticated fans can pick a run bucket (`0-5`, `6-10`, or `11+`).
+2. **Submit:** `POST /api/matches/:matchId/predictions` validates input with `zod`, checks the backend lock rule against live `Match` state, and inserts a `Prediction` row (`409 Conflict` on duplicate via PostgreSQL `@@unique([userId, matchId, innings, over])`).
+3. **Lock:** Once the first legal ball of over `N` is committed (`legalBalls > (N - 1) * 6`), or for any past innings, the backend rejects new predictions for that over with `400`.
+4. **Over Completes:** When the 6th legal ball of an over lands (`ball.legal && legalBalls % 6 === 0`), `simulateNextBall` invokes `scoreCompletedOver(matchId, innings, completedOver)`.
+5. **Score:** The service sums all runs in that over (including wides and no-balls, scoped to the current innings cycle), awards `10` pts (exact bucket), `3` pts (adjacent bucket), or `0` pts, and marks all pending predictions `scored: true` in a single `prisma.$transaction(...)`.
+6. **Leaderboard Broadcast:** If any predictions were scored, the backend aggregates top 20 fan totals via `getLeaderboard(matchId)` and broadcasts a `{ type: 'leaderboard', completedOver, actualRuns, leaderboard }` event over WebSocket (also readable anytime via `GET /api/matches/:matchId/leaderboard`).
+
+
 
