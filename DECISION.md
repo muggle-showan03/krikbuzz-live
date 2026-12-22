@@ -22,3 +22,12 @@
   - `requireAuth` enforces valid Bearer tokens (`401`) and `requireAdmin` enforces `role === 'admin'` (`403`) strictly on the backend.
   - Generic error message (`Invalid email or password`) prevents account enumeration on login.
 
+## Simulator Persistence: Prisma Transaction & Separate `seq` vs. `legalBalls`
+- **Choice:** Wrap every delivery write (`ball.create` + `match.update`) inside `prisma.$transaction(...)`, and keep `Ball.seq` separate from `Match.legalBalls`.
+- **Why:**
+  - **Transactional consistency:** Creating the `Ball` row and updating `Match` totals either both commit or both roll back, so the scoreboard can never drift from ball-by-ball history.
+  - **`seq` vs. `legalBalls`:** Extras (`wide`, `no-ball`) do not count toward overs (`legalBalls`) in cricket, yet every delivery still needs a strictly increasing unique `seq` (backed by `@@unique([matchId, seq])`) so WebSocket reconnection replay (`?since=<seq>`) never misses or duplicates an extra.
+  - **Always-live rollover:** Resetting `runs`, `wickets`, and `legalBalls` at 10 wickets or 120 legal balls while keeping `seq` monotonically increasing keeps the demo match continuously live without breaking replay cursors.
+  - **Pure scoring module (`scoring.js`):** Separating `formatOvers`, `calculateCRR`, and `generateRandomDelivery` from database code keeps the domain math simple to reason about and unit-test.
+
+

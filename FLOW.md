@@ -20,3 +20,14 @@
 
 4. **Admin Provisioning**
    - Fans cannot self-register as admins. The initial admin account (`admin@krikbuzz.live`) and `demo` match are seeded idempotently via `backend/prisma/seed.js`.
+
+## Live Ball Flow
+1. **Trigger:** Either the background interval (`startSimulator('demo', 3000)`) or an authenticated admin request (`POST /api/matches/:matchId/simulate`) calls `simulateNextBall(matchId)`.
+2. **Delivery generation:** `generateRandomDelivery()` produces weighted cricket outcomes (`0`, `1`, `2`, `4`, `6`, `wicket`, `wide`, `no-ball`) with no database dependency.
+3. **Atomic persistence (`prisma.$transaction`):**
+   - Reads the current `Match` and highest `Ball.seq` for that match, computing `nextSeq = (lastBall?.seq ?? 0) + 1`.
+   - If the innings reached `10` wickets or `120` legal balls (20 overs), resets `runs`, `wickets`, and `legalBalls` and toggles `currentInnings` while keeping `seq` strictly increasing.
+   - Creates the `Ball` record (`commentaryStatus: 'pending'`) and updates the `Match` totals in one atomic transaction.
+4. **Broadcast hook:** After the transaction commits, builds the canonical ball payload (including `overs` and `crr`) and invokes `onBallCreatedCallback` so the WebSocket hub can broadcast it.
+5. **Catch-up & read endpoints:** Clients fetch live match state from `GET /api/matches` and missed deliveries from `GET /api/matches/:matchId/balls?since=<seq>`.
+

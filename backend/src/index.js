@@ -3,6 +3,8 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { prisma } from './db.js';
 import authRoutes from './routes/auth.js';
+import matchRoutes from './routes/matches.js';
+import { startSimulator } from './simulator/matchSimulator.js';
 
 dotenv.config();
 
@@ -13,6 +15,7 @@ app.use(cors());
 app.use(express.json());
 
 app.use('/api/auth', authRoutes);
+app.use('/api/matches', matchRoutes);
 
 app.get('/', (req, res) => {
     res.send('API is running');
@@ -33,4 +36,5 @@ app.get('/api/health', async (req, res) => {
 
 app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
+    startSimulator('demo', 3000);
 });
