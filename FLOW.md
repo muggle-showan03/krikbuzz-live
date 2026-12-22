@@ -45,5 +45,14 @@
 5. **Score:** The service sums all runs in that over (including wides and no-balls, scoped to the current innings cycle), awards `10` pts (exact bucket), `3` pts (adjacent bucket), or `0` pts, and marks all pending predictions `scored: true` in a single `prisma.$transaction(...)`.
 6. **Leaderboard Broadcast:** If any predictions were scored, the backend aggregates top 20 fan totals via `getLeaderboard(matchId)` and broadcasts a `{ type: 'leaderboard', completedOver, actualRuns, leaderboard }` event over WebSocket (also readable anytime via `GET /api/matches/:matchId/leaderboard`).
 
+## Fan Chat Flow
+1. **Authenticate:** `requireAuth` verifies the Bearer JWT and attaches `req.user` (`401` if missing/invalid).
+2. **Rate Limit:** `chatRateLimit(5, 10_000)` enforces a rolling 5-messages-per-10-seconds window per `userId`, returning `429 Too Many Requests` when exceeded.
+3. **Validate:** `zod` trims whitespace and enforces length `1..300` characters (`400` on invalid input).
+4. **Moderate:** `moderateMessage(text)` returns `{ allowed, reason }`. Abusive messages are rejected with `422 Unprocessable Entity` before touching PostgreSQL or WebSocket. If the moderation service throws, the endpoint **fails closed** with `503`.
+5. **Persist:** Saves the message to PostgreSQL (`ChatMessage`) with `userId` and `matchId`.
+6. **Broadcast:** Calls `broadcastToMatch(matchId, { type: 'chat', message })` so all connected fans receive it in real time (and new arrivals load the latest 50 via `GET /api/matches/:matchId/chat`).
+
+
 
 

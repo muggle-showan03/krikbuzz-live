@@ -46,6 +46,14 @@
   - **Backend-enforced locking:** Checking `match.legalBalls > (over - 1) * 6` on the server prevents clients from spoofing late submissions for already-started overs.
   - **Current-innings scoping:** `getRunsInOver` reads the contiguous tail of deliveries for the target innings so repeated `demo` match rollovers (`1 -> 2 -> 1`) never mix runs from an earlier innings cycle.
 
+## Fan Chat: Rolling-Window Rate Limit & Fail-Closed Moderation
+- **Choice:** Per-user rolling timestamp window (`5` messages / `10_000 ms`, `HTTP 429`) and a pluggable `moderateMessage(text)` hook returning `{ allowed, reason }` that **fails closed** (`HTTP 503` on error, `HTTP 422` on rejection).
+- **Why:**
+  - **Rolling vs. fixed window:** Tracking individual timestamps prevents the boundary burst exploit where a user sends 5 messages at `0:09` and 5 more at `0:11`.
+  - **Fail-closed moderation:** If the external AI moderation provider (Gemini/Groq on Day 4) times out or errors, returning `503` ensures unmoderated or abusive content is never persisted to PostgreSQL or broadcast to live fans.
+  - **Pluggable contract:** Starting with a fast deterministic filter returning `{ allowed, reason }` lets Day 4 drop in an LLM moderator without modifying the chat route.
+
+
 
 
 
