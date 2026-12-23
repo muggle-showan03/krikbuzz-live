@@ -212,7 +212,9 @@ export default function App() {
                         : `${b.runs} run(s)`}
                     </span>
                   </div>
-                  <p className="text-slate-200">{b.commentary || 'Generating AI commentary...'}</p>
+                  <p className={b.commentary ? 'text-slate-200' : 'italic text-slate-400'}>
+                    {b.commentary || 'From the comm box...'}
+                  </p>
                 </div>
               ))}
             </div>
