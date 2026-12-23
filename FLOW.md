@@ -53,6 +53,18 @@
 5. **Persist:** Saves the message to PostgreSQL (`ChatMessage`) with `userId` and `matchId`.
 6. **Broadcast:** Calls `broadcastToMatch(matchId, { type: 'chat', message })` so all connected fans receive it in real time (and new arrivals load the latest 50 via `GET /api/matches/:matchId/chat`).
 
+## AI Commentary Worker Flow (Non-Blocking)
+1. **Commit first:** The 3-second simulator writes each `Ball` with `commentaryStatus: 'pending'` and broadcasts the score immediately without waiting for Gemini.
+2. **Background polling:** `startCommentaryWorker(2000)` runs independently with an `isProcessing` guard, picking up up to 3 `pending` balls newest-first (`seq desc`) so live deliveries always get commentary immediately even after a backlog.
+3. **Grounded generation or fallback:** Sends only verified ball facts (`seq`, `innings`, `runs`, `wicket`, `legal`, `extraType`) to `gemini-3.5-flash-lite`. If the AI call fails or lacks an API key, it writes a factual `[Fallback]` line and sets `commentaryStatus: 'fallback'`.
+4. **Update & broadcast:** Updates the `Ball` row in PostgreSQL and emits `{ type: 'commentary', matchId, seq, commentary, commentaryStatus }` over WebSocket.
+
+## Grounded "Ask the Match" Flow
+1. **Validate & classify:** `POST /api/matches/:matchId/ask` validates question length (`3..200`), loads the live `Match`, and matches against supported categories (`wickets`, `run rate`/`crr`, `score`/`runs`, `last 5`/`recent`).
+2. **Refuse unsupported questions:** Anything outside stored data (e.g., weather, stadium temperature, batter names) immediately returns `{ supported: false, answer: ... }` without calling the LLM.
+3. **Calculate in code, phrase with AI:** All numbers are computed from PostgreSQL first (`groundedFact`). Gemini is asked only to phrase those JSON facts naturally (never changing numbers), falling back to the deterministic backend summary if the AI call fails.
+
+
 
 
 

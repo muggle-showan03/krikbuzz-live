@@ -7,7 +7,9 @@ import authRoutes from './routes/auth.js';
 import matchRoutes from './routes/matches.js';
 import predictionRoutes from './routes/predictions.js';
 import chatRoutes from './routes/chat.js';
+import askRoutes from './routes/ask.js';
 import { startSimulator, setBallBroadcastHandler } from './simulator/matchSimulator.js';
+import { startCommentaryWorker } from './services/commentaryWorker.js';
 import { setupWebSocket, broadcastToMatch } from './websocket/hub.js';
 
 dotenv.config();
@@ -22,6 +24,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/matches', matchRoutes);
 app.use('/api/matches', predictionRoutes);
 app.use('/api/matches', chatRoutes);
+app.use('/api/matches', askRoutes);
 
 app.get('/', (req, res) => {
     res.send('API is running');
@@ -53,4 +56,5 @@ server.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
     console.log(`WebSocket ready at ws://localhost:${PORT}/ws?matchId=demo`);
     startSimulator('demo', 3000);
+    startCommentaryWorker(2000);
 });

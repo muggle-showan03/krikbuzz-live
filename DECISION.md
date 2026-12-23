@@ -53,6 +53,15 @@
   - **Fail-closed moderation:** If the external AI moderation provider (Gemini/Groq on Day 4) times out or errors, returning `503` ensures unmoderated or abusive content is never persisted to PostgreSQL or broadcast to live fans.
   - **Pluggable contract:** Starting with a fast deterministic filter returning `{ allowed, reason }` lets Day 4 drop in an LLM moderator without modifying the chat route.
 
+## AI Layer: Decoupled Commentary Worker, Grounded Ask the Match & Live AI Moderation
+- **Choice:** Single `aiClient.js` helper wrapping `@google/genai` (`gemini-3.5-flash-lite`, lazy client initialization), a separate polling `commentaryWorker.js` (`2000 ms`), code-first `POST /api/matches/:matchId/ask`, and hybrid local + Gemini JSON moderation in `moderation.js`.
+- **Why:**
+  - **Non-blocking simulator:** LLM latency or rate limits can never stall the 3-second delivery tick or delay score updates. Every ball starts `pending` and receives either `'ai'` or clearly labeled `'fallback'` commentary asynchronously.
+  - **Anti-hallucination grounding:** PostgreSQL is the sole source of truth. Numbers (`overs`, `crr`, `wickets`, `last 5 balls`) are computed in JavaScript before calling Gemini, and unsupported questions are refused cleanly before touching the LLM.
+  - **Single AI boundary:** Centralizing SDK setup in `aiClient.js` (with lazy `GEMINI_API_KEY` loading so ES module import order never freezes it as `null`) makes swapping models or providers a one-file change.
+  - **Defense-in-depth chat moderation:** Fast local keyword check catches obvious abuse immediately without an API call, while Gemini catches subtle toxicity/spam with strict JSON validation. Any AI failure or missing key throws and fails closed (`HTTP 503`) via `chat.js`.
+
+
 
 
 
