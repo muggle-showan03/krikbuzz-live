@@ -59,7 +59,8 @@
   - **Non-blocking simulator:** LLM latency or rate limits can never stall the 3-second delivery tick or delay score updates. Every ball starts `pending` and receives either `'ai'` or clearly labeled `'fallback'` commentary asynchronously.
   - **Anti-hallucination grounding:** PostgreSQL is the sole source of truth. Numbers (`overs`, `crr`, `wickets`, `last 5 balls`) are computed in JavaScript before calling Gemini, and unsupported questions are refused cleanly before touching the LLM.
   - **Single AI boundary:** Centralizing SDK setup in `aiClient.js` (with lazy `GEMINI_API_KEY` loading so ES module import order never freezes it as `null`) makes swapping models or providers a one-file change.
-  - **Defense-in-depth chat moderation:** Fast local keyword check catches obvious abuse immediately without an API call, while Gemini catches subtle toxicity/spam with strict JSON validation. Any AI failure or missing key throws and fails closed (`HTTP 503`) via `chat.js`.
+  - **Defense-in-depth chat moderation:** Fast local regex check catches obvious abuse immediately without an API call, while Gemini (`responseMimeType: 'application/json'`) catches subtle toxicity/spam. Unexpected non-quota errors fail closed (`HTTP 503`); on `429 RESOURCE_EXHAUSTED` quota exhaustion, moderation enters a timed cooldown and falls back to the strict local safety filter so chat stays usable while still rejecting abusive messages (`422`).
+  - **Quota protection:** `commentaryWorker.js` processes at most 1 ball per tick, skips calling Gemini for stale backlog deliveries older than 60 seconds (writing factual `[Fallback]` immediately), and pauses AI calls on `429` cooldown so daily free-tier quota is preserved for live balls, chat moderation, and Ask the Match.
 
 
 

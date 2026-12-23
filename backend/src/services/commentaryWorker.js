@@ -1,9 +1,13 @@
 import { prisma } from '../db.js';
-import { generateText } from './aiClient.js';
+import { generateText, isQuotaError, parseRetryDelayMs } from './aiClient.js';
 import { broadcastToMatch } from '../websocket/hub.js';
 
 let workerInterval = null;
 let isProcessing = false;
+let aiPausedUntil = 0;
+
+// Only call Gemini for fresh live deliveries so old pending backlog never burns daily quota
+const LIVE_MAX_AGE_MS = 60_000;
 
 function buildFactualFallback(ball) {
   if (ball.wicket) return '[Fallback] WICKET! A wicket falls on this delivery.';
@@ -23,31 +27,45 @@ async function processPendingCommentary() {
     const pendingBalls = await prisma.ball.findMany({
       where: { commentaryStatus: 'pending' },
       orderBy: { seq: 'desc' },
-      take: 3,
+      take: 1,
     });
 
     for (const ball of pendingBalls) {
       let commentary;
       let status = 'ai';
+      const isFresh = Date.now() - new Date(ball.createdAt).getTime() <= LIVE_MAX_AGE_MS;
+      const aiAvailable = isFresh && Date.now() >= aiPausedUntil;
 
-      try {
-        const systemPrompt =
-          'You are a cricket commentator. Write ONE short, exciting sentence describing the delivery. ' +
-          'CRITICAL: Use ONLY the facts provided. NEVER invent player names, shot directions, bowling speeds, or stadium details.';
-        const userPrompt = JSON.stringify({
-          seq: ball.seq,
-          innings: ball.innings,
-          runs: ball.runs,
-          wicket: ball.wicket,
-          legal: ball.legal,
-          extraType: ball.extraType,
-        });
-
-        commentary = await generateText(systemPrompt, userPrompt);
-        if (!commentary) throw new Error('Empty AI response');
-      } catch {
+      if (!aiAvailable) {
         commentary = buildFactualFallback(ball);
         status = 'fallback';
+      } else {
+        try {
+          const systemPrompt =
+            'You are a cricket commentator. Write ONE short, exciting sentence describing the delivery. ' +
+            'CRITICAL: Use ONLY the facts provided. NEVER invent player names, shot directions, bowling speeds, or stadium details.';
+          const userPrompt = JSON.stringify({
+            seq: ball.seq,
+            innings: ball.innings,
+            runs: ball.runs,
+            wicket: ball.wicket,
+            legal: ball.legal,
+            extraType: ball.extraType,
+          });
+
+          commentary = await generateText(systemPrompt, userPrompt);
+          if (!commentary) throw new Error('Empty AI response');
+        } catch (err) {
+          if (isQuotaError(err)) {
+            const cooldownMs = parseRetryDelayMs(err, 5 * 60_000);
+            aiPausedUntil = Date.now() + cooldownMs;
+            console.warn(
+              `Gemini quota hit in commentary worker; pausing AI commentary for ${Math.round(cooldownMs / 1000)}s.`
+            );
+          }
+          commentary = buildFactualFallback(ball);
+          status = 'fallback';
+        }
       }
 
       await prisma.ball.update({

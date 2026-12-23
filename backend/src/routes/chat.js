@@ -53,8 +53,9 @@ router.post('/:matchId/chat', requireAuth, chatRateLimit(5, 10_000), async (req,
   let moderation;
   try {
     moderation = await moderateMessage(text);
-  } catch {
-    // Fail-closed: never broadcast unmoderated messages if moderation fails
+  } catch (err) {
+    console.error('Moderation error:', err.message);
+    // Fail-closed: never broadcast unmoderated messages on unexpected moderation errors
     return res.status(503).json({ error: 'Moderation service unavailable. Please try again.' });
   }
 
