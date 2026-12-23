@@ -1,21 +1,56 @@
 # Krikbuzz Live
 
-A real-time, database-backed cricket match centre built with **React + Vite + Tailwind CSS v4**, **Express 5**, **native WebSockets (`ws`)**, **PostgreSQL (Neon) + Prisma ORM**, and **Google Gemini (`@google/genai`)**.
+A real-time, database-backed cricket match centre built with **React 19 + Vite + Tailwind CSS v4**, **Express 5**, **native WebSockets (`ws`)**, **PostgreSQL (Neon) + Prisma ORM**, and **Google Gemini (`@google/genai`)**.
 
 ## Live Deployment
 - **Frontend (Vercel):** https://krikbuzz-live-virid.vercel.app
 - **Backend API (Render):** https://krikbuzz-live-api-enxk.onrender.com
 - **Health Endpoint:** https://krikbuzz-live-api-enxk.onrender.com/api/health
 
-> **Hosting note (Render Free Tier):** Render's free web service spins down after 15 minutes of inactivity, pausing the 3-second simulator until the next HTTP request wakes it up. In production, the simulator would run on an always-on instance. Avoid running a local backend and Render against the same Neon database simultaneously so only one simulator writes sequence numbers to the `demo` match.
+> **Hosting note (Render Free Tier):** Render's free web service spins down after 15 minutes of inactivity, pausing the 3-second simulator until the next HTTP request wakes it up. Avoid running a local backend and Render against the same Neon database simultaneously so only one simulator writes sequence numbers to the `demo` match.
 
-## Features
-- **Live Scoreboard & Ball-by-Ball Feed:** Transactional 3-second cricket simulator (`prisma.$transaction`) with overs, CRR, extras (`wide`/`no-ball`), wicket handling, and always-live innings rollover.
-- **Native WebSocket Replay (`/ws?matchId=demo&since=N`):** 4-stage reconnect hub (`buffering` → PostgreSQL replay → deduplicated buffer flush → `live`) backed by `@@unique([matchId, seq])` and frontend `lastSeqRef`/`seenSeqsRef` idempotency.
-- **Auth & RBAC:** `bcryptjs` password hashing, JWT (`7d`), `zod` validation, server-forced `fan` role on signup, admin-only `/api/matches/:matchId/simulate`, and idempotent admin/match seeding.
-- **Over Predictions & Live Leaderboard:** Bucket predictions (`0-5`, `6-10`, `11+`), server-side locking once an over starts, DB-enforced uniqueness (`@@unique([userId, matchId, innings, over])` → `409 Conflict`), automatic scoring (`10` exact / `3` adjacent), and live WebSocket leaderboard broadcasts.
-- **Real-Time Fan Chat:** Authenticated chat with rolling 5-messages-per-10s rate limit (`429`) and tiered moderation (local regex/obfuscation filter + Gemini JSON moderation with `429` cooldown fallback so chat remains available).
-- **Non-Blocking AI Commentary & Grounded Match Desk:** Background commentary worker (`gemini-3.5-flash-lite`) decoupled from the 3-second simulator with `[Fallback]` safety net, plus code-first `POST /api/matches/:matchId/ask` that refuses unsupported questions without calling the LLM.
+## Test Logins
+- **Demo Fan Account:** Sign up with any email in the **Sign In → Create Fan Pass** modal (all self-registered accounts are server-enforced as `role: "fan"`).
+- **Seeded Admin Account (`backend/prisma/seed.js`):**
+  - Email: `admin@krikbuzz.live`
+  - Password: `AdminPass123!`
+  - *(Used only to test admin-only `POST /api/matches/:matchId/simulate` — replace with an env var before any real production use.)*
+
+## Feature Status
+| Feature | Status | Details |
+|---|---|---|
+| Live Scoreboard & 3s Simulator | Complete | Transactional `prisma.$transaction`, overs, CRR, extras (`wide`/`no-ball`), innings rollover |
+| Native WebSocket (`ws`) & Replay | Complete | 4-stage buffered reconnect (`/ws?matchId=demo&since=N`), `lastSeqRef` + `seenSeqsRef` idempotency |
+| Auth & RBAC | Complete | `bcryptjs`, JWT (`7d`), `zod`, server-forced `fan` role, admin-only `/simulate` |
+| Over Predictions & Leaderboard | Complete | Buckets (`0-5`, `6-10`, `11+`), backend lock, DB `@@unique` (`409`), auto scoring (`10`/`3`/`0`), live WS broadcast |
+| Real-Time Fan Chat | Complete | Rolling `5 / 10s` rate limit (`429`), tiered local + Gemini moderation (`422`), `429` quota cooldown |
+| Non-Blocking AI Commentary | Complete | Separate polling worker (`gemini-3.5-flash-lite`), factual `[Fallback]` safety net, quota protection |
+| Grounded "Ask the Match" | Complete | Code-first DB calculations (`score`, `wickets`, `crr`, `last 5`), refuses unsupported questions |
+| Mobile-First Broadcast UI | Complete | Responsive desktop 12-col layout + 5-tab mobile bottom nav, zero-jitter tabular numerals |
+| Automated Tests & Load Test | Complete | Vitest `9/9` local & Render; 50-client WS load test `13 ms` spread / `0` missing locally |
+| Public Deployment | Complete | Neon PostgreSQL + Render API + Vercel HTTPS frontend |
+
+## Required API & WebSocket Endpoints
+- `GET /api/health`
+- `POST /api/auth/signup` · `POST /api/auth/login`
+- `GET /api/matches`
+- `GET /api/matches/:matchId/balls?since=N`
+- `POST /api/matches/:matchId/simulate` *(Admin only)*
+- `POST /api/matches/:matchId/predictions` *(Auth required)*
+- `GET /api/matches/:matchId/leaderboard`
+- `GET /api/matches/:matchId/chat` · `POST /api/matches/:matchId/chat` *(Auth + rate limit + moderation)*
+- `POST /api/matches/:matchId/ask`
+- `WS /ws?matchId=demo&since=N`
+
+## Environment Variables (`.env.example`)
+See [`.env.example`](./.env.example) at the repository root for all required placeholder variables (`PORT`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `JWT_SECRET`, `GEMINI_API_KEY`).
+
+For the frontend (`frontend/.env`):
+```env
+VITE_API_URL=http://localhost:5000
+VITE_WS_URL=ws://localhost:5000
+```
+*(Production on Vercel uses `https://` and `wss://` with no trailing slash.)*
 
 ## Verified Test Results
 
@@ -43,8 +78,7 @@ Duplicate balls:        0 (target: 0)
 ```powershell
 cd backend
 npm install
-# Create backend/.env using root .env.example:
-# PORT, DATABASE_URL, DATABASE_URL_UNPOOLED, JWT_SECRET, GEMINI_API_KEY
+# Copy root .env.example into backend/.env and fill in real values
 npx prisma migrate deploy
 node prisma/seed.js
 npm run dev
@@ -54,9 +88,7 @@ npm run dev
 ```powershell
 cd frontend
 npm install
-# Create frontend/.env:
-# VITE_API_URL=http://localhost:5000
-# VITE_WS_URL=ws://localhost:5000
+# Create frontend/.env with VITE_API_URL and VITE_WS_URL
 npm run dev
 ```
 
@@ -76,7 +108,11 @@ $env:WS_URL="wss://krikbuzz-live-api-enxk.onrender.com"
 node tests/loadTest.js
 ```
 
+## AI Usage Log
+Runtime AI features (`gemini-3.5-flash-lite` commentary, grounded Ask the Match, hybrid moderation) and AI-assisted development notes are documented in [AI_USAGE.md](./AI_USAGE.md).
+
 ## Documentation
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — system design and verified test metrics
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — system diagram, ER data model, trade-offs, and verified metrics
 - [FLOW.md](./FLOW.md) — auth, live ball, WebSocket replay, prediction, chat, and AI flows
 - [DECISION.md](./DECISION.md) — key technical decisions and trade-offs
+- [AI_USAGE.md](./AI_USAGE.md) — runtime AI architecture and AI-assisted development log
