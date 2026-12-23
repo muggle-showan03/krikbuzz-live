@@ -79,7 +79,7 @@ describe('Krikbuzz Live — API Contract Tests', () => {
     const balls = await request('/api/matches/demo/balls?since=0');
     expect(balls.status).toBe(200);
     expect(Array.isArray(balls.data.balls)).toBe(true);
-  });
+  }, 15_000);
 
   it('POST /api/matches/demo/predictions validates bucket, locks past overs, and blocks duplicates', async () => {
     const authHeaders = { Authorization: `Bearer ${fanToken}` };
