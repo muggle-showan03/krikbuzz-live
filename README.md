@@ -3,9 +3,9 @@
 A real-time, database-backed cricket match centre built with **React + Vite + Tailwind CSS v4**, **Express 5**, **native WebSockets (`ws`)**, **PostgreSQL (Neon) + Prisma ORM**, and **Google Gemini (`@google/genai`)**.
 
 ## Live Deployment
+- **Frontend (Vercel):** https://krikbuzz-live-virid.vercel.app
 - **Backend API (Render):** https://krikbuzz-live-api-enxk.onrender.com
 - **Health Endpoint:** https://krikbuzz-live-api-enxk.onrender.com/api/health
-- **Frontend (Vercel):** Set `VITE_API_URL` and `VITE_WS_URL` (`wss://`) to the Render URL above without trailing slashes, then deploy `frontend/`.
 
 > **Hosting note (Render Free Tier):** Render's free web service spins down after 15 minutes of inactivity, pausing the 3-second simulator until the next HTTP request wakes it up. In production, the simulator would run on an always-on instance. Avoid running a local backend and Render against the same Neon database simultaneously so only one simulator writes sequence numbers to the `demo` match.
 
